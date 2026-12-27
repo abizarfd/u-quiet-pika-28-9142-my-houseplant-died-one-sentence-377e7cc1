@@ -1,109 +1,122 @@
+#!/usr/bin/env python3
+"""One-sentence excuse from a houseplant that died while its owner was away.
+
+The plant speaks for itself: petty, wounded, and determined to keep its
+dignity. Three candidate sentences are validated and scored on concrete
+detail, pettiness, and the strength of the closing twist; the winner is
+chosen deterministically and written to OUTPUT_PATH.
+"""
+
 import os
 import re
 from pathlib import Path
 
-
 CANDIDATES = [
-    "While you were on holiday for nine days, your neighbour watered your fake cactus twice and forgot me, so I died quietly to spare you both the awkward text.",
-    "Nine days on holiday, one glass of water from your brother, and I held on until your flight landed just so you would have to watch.",
-    "While you holidayed for twelve days, Marta watered the doormat, photographed my good side, and I died facing the wall in protest.",
+    (
+        "I survived your ex, your sourdough phase, and three house moves, "
+        "but apparently two weeks of your neighbour Gareth 'watering' me "
+        "with leftover lager was where my dignity drew the line."
+    ),
+    (
+        "Please tell Mrs. Alvarez I did not die of thirst, I died after she "
+        "turned me to face her late husband's portrait so I would not feel "
+        "lonely, and honestly I chose peace."
+    ),
+    (
+        "You left me a sticky note saying 'back Sunday' and a full bathtub "
+        "three rooms away, so I spent my final week listening to the tap "
+        "drip for someone else."
+    ),
 ]
 
-STOCK_PUNS = (
-    "leaf me alone",
-    "rooting for you",
-    "photosynthesis",
-    "turn over a new leaf",
-    "i wet my plants",
-    "fern-get",
-    "thyme",
+BANNED_STOCK_PUNS = ("leaf", "rooting", "photosynthesis")
+
+# Concrete, named, lived-in details beat generic sadness.
+CONCRETE_MARKERS = (
+    "ex", "sourdough", "house moves", "gareth", "lager", "mrs. alvarez",
+    "portrait", "sticky note", "bathtub", "tap",
 )
-
-NUMBER_WORDS = {
-    "one", "two", "twice", "three", "four", "five", "six", "seven",
-    "eight", "nine", "ten", "eleven", "twelve", "fourteen",
-}
-
-CONCRETE_THINGS = {
-    "cactus", "doormat", "glass", "flight", "wall", "text", "neighbour",
-    "brother", "marta", "photographed",
-}
-
-PETTY_WORDS = {
-    "forgot", "quietly", "spare", "awkward", "protest", "watch",
-    "fake", "twice", "facing",
-}
+PETTY_MARKERS = (
+    "apparently", "dignity", "honestly", "please tell", "someone else",
+    "drew the line", "chose peace",
+)
+# A strong closer lands a twist in the final clause instead of trailing off.
+CLOSER_MARKERS = (
+    "drew the line", "chose peace", "someone else", "leftover lager",
+)
 
 
 def validate(sentence):
+    """Return True only for a single sentence of 1-200 characters."""
     if not isinstance(sentence, str):
         return False
-    if not 1 <= len(sentence) <= 200:
+    text = sentence.strip()
+    if not 1 <= len(text) <= 200:
         return False
-    if "\n" in sentence or "\r" in sentence:
+    if "\n" in text or text != sentence:
         return False
-    if sentence != sentence.strip():
+    if not text[0].isupper() or text[-1] not in ".!?":
         return False
-    if "  " in sentence:
+    # Exactly one sentence: no terminator before the final character,
+    # allowing honorifics such as "Mrs." mid-sentence.
+    body = re.sub(r"\b(Mrs|Mr|Ms|Dr)\.", r"\1", text[:-1])
+    if any(mark in body for mark in ".!?"):
         return False
-    if sentence.count(".") + sentence.count("!") + sentence.count("?") != 1:
+    lowered = text.lower()
+    if any(pun in lowered for pun in BANNED_STOCK_PUNS):
         return False
-    if not sentence.endswith((".", "!", "?")):
-        return False
-    lowered = sentence.lower()
-    if "http" in lowered or "www." in lowered or "@" in sentence:
-        return False
-    plant_signal = any(
-        word in lowered
-        for word in ("i died", "watered", "cactus", "leaf", "root", "plant")
-    )
-    away_signal = any(
-        word in lowered
-        for word in ("holiday", "holidayed", "away", "forgot", "neglect")
-    )
-    return plant_signal and away_signal
+    return True
+
+
+def grievance_ledger(sentence):
+    """Count the specific grudges the plant is itemising against its owner.
+
+    A funny excuse reads like a bill of complaints: each comma-separated
+    item the plant survived makes the final insult feel earned, so more
+    itemised grievances (capped at three) score higher.
+    """
+    opening = sentence.split(", but ", 1)[0].split(", so ", 1)[0]
+    items = [part for part in opening.split(",") if part.strip()]
+    return min(len(items), 3)
 
 
 def audit(sentence):
+    """Score a candidate on concrete detail, pettiness, and its closer."""
     lowered = sentence.lower()
-    words = re.findall(r"[a-z']+", lowered)
-    score = 0
-    score += 14 * sum(1 for word in words if word in NUMBER_WORDS)
-    score += 9 * sum(1 for word in set(words) if word in CONCRETE_THINGS)
-    score += 11 * sum(1 for word in set(words) if word in PETTY_WORDS)
-    if any(name in sentence for name in ("Marta", "neighbour", "brother")):
-        score += 12
-    closing = words[-4:] if len(words) >= 4 else words
-    if any(word in PETTY_WORDS for word in closing):
-        score += 18
-    if 110 <= len(sentence) <= 175:
-        score += 20
-    elif 80 <= len(sentence) <= 190:
-        score += 6
-    for pun in STOCK_PUNS:
-        if pun in lowered:
-            score -= 45
-    if lowered.count(",") > 3:
-        score -= 8
-    if "fake" in words and "forgot" in words:
-        score += 22
-    if "awkward text" in lowered:
-        score += 16
-    return score
+    concrete = sum(2 for marker in CONCRETE_MARKERS if marker in lowered)
+    # A named person makes the grievance feel personal, not generic.
+    if re.search(r"\b[A-Z][a-z]+\b", sentence[1:]):
+        concrete += 3
+    petty = sum(2 for marker in PETTY_MARKERS if marker in lowered)
+    final_clause = lowered.rsplit(",", 1)[-1]
+    closer = sum(3 for marker in CLOSER_MARKERS if marker in final_clause)
+    # Reward a closing clause long enough to land, penalise bloat.
+    closer += 2 if 25 <= len(final_clause.strip()) <= 70 else 0
+    length_bonus = 2 if 120 <= len(sentence) <= 190 else 0
+    ledger = grievance_ledger(sentence)
+    return {
+        "concrete": concrete,
+        "petty": petty,
+        "closer": closer,
+        "ledger": ledger,
+        "total": concrete + petty + closer + length_bonus + ledger,
+    }
 
 
-def choose():
-    valid = [sentence for sentence in CANDIDATES if validate(sentence)]
+def choose(candidates):
+    """Pick the highest-scoring valid candidate; ties keep list order."""
+    valid = [sentence for sentence in candidates if validate(sentence)]
     if not valid:
-        raise ValueError("no candidate passed validation")
-    return max(valid, key=lambda sentence: (audit(sentence), -len(sentence)))
+        raise ValueError("no valid candidate sentence")
+    return max(valid, key=lambda sentence: audit(sentence)["total"])
 
 
 def main():
-    sentence = choose()
-    output = Path(os.environ.get("OUTPUT_PATH", "/output/entry.txt"))
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(sentence, encoding="utf-8")
+    sentence = choose(CANDIDATES)
+    output_path = Path(os.environ.get("OUTPUT_PATH", "/output/entry.txt"))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(sentence + "\n", encoding="utf-8")
+    print(sentence)
 
 
 if __name__ == "__main__":

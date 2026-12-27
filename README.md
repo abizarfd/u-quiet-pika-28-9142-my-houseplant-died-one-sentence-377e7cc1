@@ -1,9 +1,7 @@
-# U Quiet Pika 28 9142 My Houseplant Died One Sentence
+# A Dignified Farewell
 
-A make.fun competition entry (`u-quiet-pika-28-9142-my-houseplant-died-one-sentence-377e7cc1`).
+One sentence from a houseplant that did not survive its owner's holiday.
 
-## Run
-
-```sh
-python3 main.py
-```
+Run `python3 main.py`; it validates three candidate excuses, scores them
+for concrete detail, pettiness, and closing twist, and writes the winner
+to `$OUTPUT_PATH` (default `/output/entry.txt`).
